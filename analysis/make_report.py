@@ -22,8 +22,9 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 LINT_PREFIX = "edit rejected: it would make"   # mini-harness lint-on-edit rejection
-FEEDBACK_ORDER = ["fb_verbatim", "fb_abstract"]
-COLORS = {"fb_verbatim": "#257de0", "fb_abstract": "#f47230"}
+FEEDBACK_ORDER = ["fb_verbatim", "fb_abstract", "fb_hint"]
+COLORS = {"fb_verbatim": "#257de0", "fb_abstract": "#f47230", "fb_hint": "#00b894"}
+HATCH = {"fb_abstract": "//", "fb_hint": ".."}
 
 
 # --------------------------------------------------------------------------- loading
@@ -191,19 +192,21 @@ def summarize(runs: list[dict], reps: int, seed: int, exclude_lint: bool = False
             cell["pass_ci"] = bootstrap([p], lambda a: sum(a) / len(a), reps, seed)
             cell["false_done"] = sum(1 for r in graded if r["status"] == "done" and not r["passed"])
         out[(model, cfg)] = cell
-    # abstract - verbatim difference per model
+    # every other feedback type minus verbatim, per model
     diffs = {}
     for model in sorted({m for m, _ in cells}):
-        v, a = cells.get((model, "fb_verbatim")), cells.get((model, "fb_abstract"))
-        if not (v and a):
-            continue
-        d = {}
-        for k in METRICS:
-            def stat(vv, aa, k=k):
-                pv, pa = pooled([r["counts"] for r in vv], k), pooled([r["counts"] for r in aa], k)
-                return None if pv is None or pa is None else pa - pv
-            d[k] = {"diff": stat(v, a), "ci": bootstrap([v, a], stat, reps, seed)}
-        diffs[model] = d
+        v = cells.get((model, "fb_verbatim"))
+        for cfg in sorted({c for m, c in cells if m == model and c != "fb_verbatim"}):
+            a = cells[(model, cfg)]
+            if not v:
+                continue
+            d = {}
+            for k in METRICS:
+                def stat(vv, aa, k=k):
+                    pv, pa = pooled([r["counts"] for r in vv], k), pooled([r["counts"] for r in aa], k)
+                    return None if pv is None or pa is None else pa - pv
+                d[k] = {"diff": stat(v, a), "ci": bootstrap([v, a], stat, reps, seed)}
+            diffs.setdefault(model, {})[cfg] = d
     return {"cells": out, "diffs": diffs}
 
 
@@ -269,13 +272,15 @@ def render_markdown(main: dict, nolint: dict, kinds, ktable, dirs, reps) -> str:
                  f"{pct(c['exact_rate'])}{ci(c['exact_ci'])} | {pct(c['within3_rate'])}{ci(c['within3_ci'])} | "
                  f"{pct(c['same_target_rate'])}{ci(c['same_target_ci'])} |")
     if main["diffs"]:
-        L += ["", "## Effect of abstract feedback (abstract − verbatim)", "",
-              "Negative = fewer repeats with abstract feedback. A CI that crosses 0 means this sample "
+        L += ["", "## Effect vs verbatim feedback (other − verbatim)", "",
+              "Negative = fewer repeats than verbatim. A CI that crosses 0 means this sample "
               "cannot distinguish the two.", "",
-              "| model | exact next repeat | repeat within 3 | same tool + file |", "|---|---|---|---|"]
+              "| model | feedback | exact next repeat | repeat within 3 | same tool + file |", "|---|---|---|---|---|"]
         for m in sorted(main["diffs"], key=model_key):
-            d = main["diffs"][m]
-            L.append(f"| {m} | {signed_ci(d['exact'])} | {signed_ci(d['within3'])} | {signed_ci(d['same_target'])} |")
+            for cfg, d in sorted(main["diffs"][m].items(), key=lambda kv: FEEDBACK_ORDER.index(kv[0])
+                                 if kv[0] in FEEDBACK_ORDER else 9):
+                L.append(f"| {m} | {cfg} | {signed_ci(d['exact'])} | {signed_ci(d['within3'])} | "
+                         f"{signed_ci(d['same_target'])} |")
     L += ["", "## Task outcome (hidden tests)", "",
           "| model | feedback | graded runs | pass rate | false \"done\" |", "|---|---|---|---|---|"]
     for k in order:
@@ -327,7 +332,7 @@ def plot(main: dict, out: Path) -> bool:
     panels = [("within3", "Repeat within next 3 calls"), ("exact", "Exact next-call repeat"),
               ("pass", "Pass rate (hidden tests)")]
     fig, axes = plt.subplots(1, 3, figsize=(12, 4), sharey=True)
-    w = 0.36
+    w = 0.72 / max(1, len(cfgs))
     for ax, (key, title) in zip(axes, panels):
         for j, cfg in enumerate(cfgs):
             xs, ys, lo, hi = [], [], [], []
@@ -342,7 +347,7 @@ def plot(main: dict, out: Path) -> bool:
                 lo.append((rate - band[0]) * 100 if band else 0)
                 hi.append((band[1] - rate) * 100 if band else 0)
             ax.bar(xs, ys, w, color=COLORS.get(cfg, "#999999"), edgecolor="white", linewidth=2,
-                   hatch="//" if cfg == "fb_abstract" else None,
+                   hatch=HATCH.get(cfg),
                    label=cfg.replace("fb_", "") + " feedback")
             ax.errorbar(xs, ys, yerr=[lo, hi], fmt="none", ecolor="#191919", elinewidth=1, capsize=3)
             for x, y, h in zip(xs, ys, hi):

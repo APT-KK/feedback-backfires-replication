@@ -100,7 +100,7 @@ def test_end_to_end_relocated_and_midrun(tmp_path):
     assert cells[("7B", "fb_abstract")]["exact_rate"] == 0.0
     assert cells[("7B", "fb_abstract")]["passed"] == 1 and cells[("7B", "fb_abstract")]["graded"] == 3
     assert cells[("3B", "fb_verbatim")]["graded"] == 0
-    assert summ["diffs"]["7B"]["exact"]["diff"] == -1.0
+    assert summ["diffs"]["7B"]["fb_abstract"]["exact"]["diff"] == -1.0
     assert "pending" in (out / "report.md").read_text()
 
 
@@ -108,3 +108,15 @@ def test_label_override(tmp_path):
     d = tmp_path / "r"
     write_run(d, "fb_verbatim", "01_x", 0, [tc(1, h="A", failed=True, error="e"), tc(2, h="A")])
     assert mr.load_runs([("Qwen-7B", d)], ["fb_verbatim"])[0]["model"] == "Qwen-7B"
+
+
+def test_third_arm_gets_its_own_effect_row(tmp_path):
+    d = tmp_path / "r"
+    for r in range(2):
+        write_run(d, "fb_verbatim", "01_x", r, [tc(1, h="A", failed=True, error="e"), tc(2, h="A")])
+        write_run(d, "fb_hint", "01_x", r, [tc(1, h="A", failed=True, error="e"), tc(2, h="B")])
+    out = tmp_path / "rep"
+    assert mr.main([str(d), "--out", str(out), "--reps", "100"]) == 0
+    summ = json.loads((out / "summary.json").read_text())["main"]
+    assert summ["diffs"]["7B"]["fb_hint"]["exact"]["diff"] == -1.0
+    assert "| 7B | fb_hint |" in (out / "report.md").read_text()
