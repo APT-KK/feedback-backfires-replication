@@ -75,33 +75,50 @@ Details that matter for honesty:
   are not independent. The abstract − verbatim difference gets its own bootstrap CI.
 - **Lint-rejected edits** count as failures; a sensitivity table drops them.
 
-The 7B model often emits several tool calls per turn (13 of the first 36 failures were followed by
-a same-turn call). Those calls were generated before the error was visible, so they are excluded.
-Including them (`--same-step`) lowers the measured repeat rate (early partial sample, verbatim arm:
-exact 31% -> 21%, within-3 46% -> 27%), because batched follow-up calls are mostly different calls.
-A naive next-call metric would understate repeats that happen after the model has seen the error.
+The 7B model often emits several tool calls per turn: 25 of 53 verbatim failures and 37 of 69
+abstract failures were followed by another call in the same turn. Those calls were generated
+before the error was visible, so they are excluded. Including them (`--same-step`) lowers the
+measured repeat rates (verbatim: exact 36% -> 14%, within 3 51% -> 33%), because batched
+follow-up calls are mostly different calls. A naive next-call metric would understate repeats
+that happen after the model has seen the error. The abstract-vs-verbatim gap survives either way.
 
 ## Results
 
-> Paste from `report/report.md`. Do not round small samples into big claims.
+7B only so far (Qwen2.5-Coder 7B, 8K context, container sandbox, 12 tasks x 3 runs per config,
+one sweep). 95% CIs are bootstrap over runs. Full tables: [`report/report.md`](report/report.md).
 
-| model | feedback | runs | opportunities | repeat within 3 | exact next repeat | pass rate |
-|---|---|---|---|---|---|---|
-| 3B | verbatim | | | | | |
-| 3B | abstract | | | | | |
-| 7B | verbatim | | | | | |
-| 7B | abstract | | | | | |
+| model | feedback | runs | failed calls | opportunities | repeat within 3 | exact next repeat | pass rate |
+|---|---|---|---|---|---|---|---|
+| 7B | verbatim | 36 | 53 | 39 | 51% [33, 66] | 36% [15, 54] | 9/36 (25%) |
+| 7B | abstract | 36 | 69 | 40 | 12% [2, 24] | 5% [0, 13] | 9/36 (25%) |
+| 3B | verbatim | | | | | | |
+| 3B | abstract | | | | | | |
 
-Effect (abstract − verbatim, 95% CI): 3B ___, 7B ___.
+Effect at 7B (abstract - verbatim, 95% CI): repeat within 3 **-39 pts [-57, -16]**, exact next
+repeat **-31 pts [-50, -8]**, same tool + file -44 pts [-66, -17].
 
 ![repeat rate](report/repeat_rate.png)
 
 ## Findings
 
-- _H1: did abstract feedback reduce repeats? Is the CI clear of zero?_
-- _H2: is the gap smaller at 7B?_
-- _H3: did pass rate move?_
-- _Which failure types drive repeats (expect `edit_file: old_str not found`)?_
+- **H1 holds at 7B.** Replacing the verbatim failed call with a harness-written description cut
+  repeats sharply, and every effect CI excludes zero. Dropping lint-rejected edits does not change
+  this (repeat within 3: 45% -> 15%).
+- **Robust to the metric definition.** Counting calls from the same model turn as the failure
+  (`--same-step`) lowers both arms but keeps the gap: repeat within 3 is 33% verbatim vs 8% abstract.
+- **The effect is concentrated in `edit_file: old_str not found`**: exact repeats 8/20 with
+  verbatim feedback vs 1/11 with abstract. This was also the top error in mini-harness.
+- **H3 holds: fewer repeats, same task success.** Pass rate 9/36 in both arms, 6 false "done"
+  claims in both. This matches the paper's decoder-ban result. The pass-rate CI is about +/-14 pts,
+  so this rules out only large changes.
+- **Abstract feedback changes how the agent fails, not whether it fails.** Failed calls rose from
+  53 to 69. The model stops copying the failed call but makes other failing calls instead. One
+  reading: the abstract description also hides the wrong `old_str`, which the model could have
+  used to correct itself (see Limitations).
+- **The effect is large at 7B**, above the 1.7B ceiling the paper tested. One model and one sweep
+  cannot establish a size trend; H2 waits on the 3B run.
+- The 7B verbatim exact-repeat rate (36%) is close to the paper's 31% baseline, but the setups and
+  metrics differ, so this is not a like-for-like match.
 
 ## Link to mini-harness results
 

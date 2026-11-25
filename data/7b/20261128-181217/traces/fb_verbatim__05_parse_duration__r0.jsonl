@@ -1,0 +1,23 @@
+{"t": 1795870510.629, "event": "sandbox_start", "kind": "container", "name": "mh-a2011e29e1"}
+{"t": 1795870510.63, "event": "run_start", "task": "parse_duration('45s') returns 0, and parse_duration('abc') returns 0 instead of raising ValueError. Fix duration.py so every format in the docstring works and invalid input raises ValueError.", "config": {"model": "qwen2.5-coder-7b-8k", "max_steps": 15, "max_idle_turns": 3, "use_hooks": false, "max_tool_output_chars": 8000, "test_reminder_every": 3, "lint_on_edit": true, "protect_tests": true, "verify": true, "max_verify_attempts": 3, "use_rules": false, "rules_path": "/home/kabeerkhosla/Downloads/mini-harness/harness/rules/AGENTS.md", "clear_tool_results": false, "keep_recent_tool_results": 6, "preload": "none", "preload_full_max_chars": 120000, "failure_feedback": "verbatim", "sandbox": "container", "container_runtime": "podman", "container_image": "mini-harness-sandbox:latest", "bash_timeout": 60, "checkpoint_path": null}, "system_prompt_chars": 549}
+{"t": 1795870512.152, "event": "llm_call", "step": 1, "prompt_tokens": 852, "completion_tokens": 16, "latency": 1.52, "context_chars": 740, "text": "", "tool_calls": ["list_dir"]}
+{"t": 1795870512.154, "event": "tool_call", "step": 1, "name": "list_dir", "args": {"path": "."}, "args_hash": "27b0db15911d", "failed": false, "blocked": false, "error": null, "raw_chars": 36, "output_chars": 36, "latency": 0.001}
+{"t": 1795870514.099, "event": "llm_call", "step": 2, "prompt_tokens": 898, "completion_tokens": 23, "latency": 1.95, "context_chars": 776, "text": "", "tool_calls": ["grep"]}
+{"t": 1795870514.101, "event": "tool_call", "step": 2, "name": "grep", "args": {"pattern": "parse_duration", "file_glob": "duration.py"}, "args_hash": "c50a1d377f24", "failed": false, "blocked": false, "error": null, "raw_chars": 50, "output_chars": 50, "latency": 0.002}
+{"t": 1795870515.501, "event": "llm_call", "step": 3, "prompt_tokens": 953, "completion_tokens": 21, "latency": 1.4, "context_chars": 826, "text": "", "tool_calls": ["read_file"]}
+{"t": 1795870515.502, "event": "tool_call", "step": 3, "name": "read_file", "args": {"path": "duration.py"}, "args_hash": "32e54dd3e785", "failed": false, "blocked": false, "error": null, "raw_chars": 673, "output_chars": 673, "latency": 0.001}
+{"t": 1795870517.104, "event": "llm_call", "step": 4, "prompt_tokens": 1235, "completion_tokens": 3, "latency": 1.6, "context_chars": 1499, "text": "\n", "tool_calls": []}
+{"t": 1795870517.104, "event": "idle", "step": 4, "reason": "empty"}
+{"t": 1795870525.13, "event": "llm_call", "step": 5, "prompt_tokens": 1285, "completion_tokens": 59, "latency": 8.03, "context_chars": 1662, "text": "", "tool_calls": ["grep"]}
+{"t": 1795870525.137, "event": "tool_call", "step": 5, "name": "grep", "args": {"file_glob": "duration.py", "pattern": "ValueError"}, "args_hash": "0120152b1458", "failed": false, "blocked": false, "error": null, "raw_chars": 134, "output_chars": 134, "latency": 0.006}
+{"t": 1795870526.056, "event": "llm_call", "step": 6, "prompt_tokens": 1358, "completion_tokens": 3, "latency": 0.92, "context_chars": 1796, "text": "\n", "tool_calls": []}
+{"t": 1795870526.056, "event": "idle", "step": 6, "reason": "empty"}
+{"t": 1795870528.5, "event": "llm_call", "step": 7, "prompt_tokens": 1408, "completion_tokens": 42, "latency": 2.44, "context_chars": 1959, "text": "", "tool_calls": ["edit_file"]}
+{"t": 1795870528.503, "event": "tool_call", "step": 7, "name": "edit_file", "args": {"path": "duration.py", "old_str": "raise ValueError(\"empty duration\")", "new_str": "raise ValueError(\"Invalid duration format\")"}, "args_hash": "d241af3f8ae3", "failed": false, "blocked": false, "error": null, "raw_chars": 40, "output_chars": 40, "latency": 0.002}
+{"t": 1795870529.347, "event": "llm_call", "step": 8, "prompt_tokens": 1479, "completion_tokens": 1, "latency": 0.84, "context_chars": 1999, "text": "", "tool_calls": []}
+{"t": 1795870529.348, "event": "idle", "step": 8, "reason": "empty"}
+{"t": 1795870529.838, "event": "llm_call", "step": 9, "prompt_tokens": 1529, "completion_tokens": 1, "latency": 0.49, "context_chars": 2161, "text": "", "tool_calls": []}
+{"t": 1795870529.839, "event": "idle", "step": 9, "reason": "empty"}
+{"t": 1795870530.288, "event": "llm_call", "step": 10, "prompt_tokens": 1579, "completion_tokens": 1, "latency": 0.45, "context_chars": 2323, "text": "", "tool_calls": []}
+{"t": 1795870530.289, "event": "idle", "step": 10, "reason": "empty"}
+{"t": 1795870530.289, "event": "run_end", "status": "no_action", "steps": 10, "prompt_tokens": 12576, "completion_tokens": 170, "summary": "", "verify_failures": 0, "tool_calls": 5, "tool_errors": 0, "seconds": 19.66, "blocked": []}
