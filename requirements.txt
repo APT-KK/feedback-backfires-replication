@@ -1,0 +1,3 @@
+mini-harness @ git+https://github.com/APT-KK/mini-harness@v2
+matplotlib>=3.8
+pytest>=8
