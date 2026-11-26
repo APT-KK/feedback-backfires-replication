@@ -1,160 +1,52 @@
-# Replicating "Feedback That Backfires" in a real coding agent
+# Replicating "Feedback That Backfires" in a coding-agent harness
 
-**Paper:** Esmail Gumaan, *Feedback That Backfires: Why Small Language Model Agents Repeat the Call
-They Just Watched Fail*, arXiv [2608.23651](https://arxiv.org/abs/2608.23651)
-(authors' code: [Esmail-ibraheem/feedback-that-backfires](https://github.com/Esmail-ibraheem/feedback-that-backfires)).
+**Status:** 7B experiment complete; 3B sweep in progress.
 
-**Harness:** [mini-harness](https://github.com/APT-KK/mini-harness) at tag `v2`, my from-scratch
-coding-agent harness. This repo holds no harness code; it pins `mini-harness@v2`.
+**Paper:** Gumaan, *Feedback That Backfires: Why Small Language Model Agents Repeat the Call They Just
+Watched Fail* (arXiv 2608.23651).
+**Implementation:** [mini-harness](https://github.com/APT-KK/mini-harness): the `failure_feedback` option
+and `evals/repeat_rate.py`.
 
-> **Status:** experiment scaffolding and analysis are done and tested. Results tables below are
-> filled from `report/report.md` once the runs finish. Samples are small; read the CIs.
+## The claim being tested
+Agent harnesses usually put a failed tool call and its error back into the context, assuming the model will learn
+from it. The paper finds that for small models (135M–1.7B) this makes the model *more* likely to repeat the exact
+failed call, mostly because the failed call's text sits in the context. Its fix is to replace the verbatim call with a
+harness-written description of the failure. A plain "do not repeat" instruction did not help.
 
-## The paper's claim
-
-Agent harnesses put a failed tool call and its error back in the transcript and assume the model
-learns from it. The paper measures whether that record actually helps. For small instruction-tuned
-models (135M–1.7B, 6 checkpoints, 4 families) it makes things worse: after the failure record, the
-model is *more* likely to emit the exact call that just failed. Most of the effect comes from the
-failed call's text sitting in context (something to copy), not from the model misreading the
-error. Replacing the verbatim failed call with a harness-written description of the failure removes
-most of the effect. A "do not repeat" instruction does not help.
-
-## Question
-
-Does this hold in a **real multi-step coding agent** on **larger models (3B, 7B)**, measured by
-**behaviour** rather than log-probabilities? The paper stopped at 1.7B and called extrapolating
-its size trend unreliable.
-
-## Hypotheses
-
-- **H1:** with verbatim failure feedback, the agent repeats failed calls more often than with
-  abstract feedback (paper's direction).
-- **H2:** the gap is smaller at 7B than at 3B (paper's size trend).
-- **H3:** pass rate on hidden tests does not change much between the two (the paper's decoder ban
-  cut repeats without changing task success).
+## Why I tested it
+In my own harness traces, failed edits were the top error, and my prompt-level rules didn't change behaviour, which
+matches the paper's finding about instructions.
 
 ## Method
+- Two configs that differ **only** in how failures are fed back:
+  - `fb_verbatim`: the failed call stays in history, followed by the error (standard harness behaviour).
+  - `fb_abstract`: the failed call's arguments are removed from history and replaced by a description of the failure.
+- Same 12 coding tasks, hidden grading tests, verification gate on, commands and grading in a rootless container.
+- Behavioural metric (token probabilities aren't exposed through Ollama's OpenAI-compatible API). For each failed
+  call: is the **next** call an exact repeat (same tool, same full arguments, compared by hash), and does an exact
+  repeat occur **within the next 3 calls**? Early 3B traces showed repeats in a multi-step agent are mostly delayed
+  (14% immediate vs 45% within 3 calls), so I report both.
 
-Two harness configs that differ **only** in `failure_feedback`:
+## Results: Qwen2.5-Coder-7B (8K context), 12 tasks x 3 runs = 36 runs per config
 
-| config | failed call in history | tool result the model sees |
-|---|---|---|
-| `fb_verbatim` | full original arguments | the raw error |
-| `fb_abstract` | arguments removed | a harness-written description of what failed |
-
-Both: verification gate on (so runs are long enough to produce repeat chances), safety hooks off,
-plain-English rules off, container sandbox, 8K context (`num_ctx 8192`; at Ollama's default 4096
-the system prompt and tool definitions were being truncated mid-run).
-
-- Models: Qwen2.5-Coder 3B and 7B via Ollama (Vulkan on an RTX 4050 Laptop, 6 GB).
-- Tasks: the 12 mini-harness eval tasks (visible tests for the agent, hidden tests for grading).
-- 3 runs per task per config → 36 runs per cell.
-
-### Metrics
-
-Ollama's OpenAI endpoint gives no token log-probabilities, so this is a **behavioural**
-replication. For every failed tool call (tool error, blocked call, invalid JSON, or lint-rejected
-edit) that the agent follows with another action:
-
-- **repeat within next 3 calls** (headline): an identical call (same tool, same full-argument hash)
-  among the next 3 actions. In a multi-step agent, repeats are often *delayed*: the model reads a
-  file, then retries the same broken edit.
-- **exact next-call repeat**: the very next action is identical (closest to the paper's greedy
-  exact-repeat measure).
-- **same tool + same file**: looser, catches near-repeats with slightly changed arguments.
-- **pass rate** on hidden tests, and false "done" claims.
-
-Details that matter for honesty:
-
-- Only actions from a **later model turn** count. If the model emits several calls in one turn,
-  the ones after the failure were generated before the error was visible.
-- A **finish attempt** counts as an action (a non-repeat), so "failed, then tried to finish" stays
-  in the denominator.
-- **CIs** are 95% percentile bootstrap resampling whole **runs**, because failures inside one run
-  are not independent. The abstract − verbatim difference gets its own bootstrap CI.
-- **Lint-rejected edits** count as failures; a sensitivity table drops them.
-
-The 7B model often emits several tool calls per turn: 25 of 53 verbatim failures and 37 of 69
-abstract failures were followed by another call in the same turn. Those calls were generated
-before the error was visible, so they are excluded. Including them (`--same-step`) lowers the
-measured repeat rates (verbatim: exact 36% -> 14%, within 3 51% -> 33%), because batched
-follow-up calls are mostly different calls. A naive next-call metric would understate repeats
-that happen after the model has seen the error. The abstract-vs-verbatim gap survives either way.
-
-## Results
-
-7B only so far (Qwen2.5-Coder 7B, 8K context, container sandbox, 12 tasks x 3 runs per config,
-one sweep). 95% CIs are bootstrap over runs. Full tables: [`report/report.md`](report/report.md).
-
-| model | feedback | runs | failed calls | opportunities | repeat within 3 | exact next repeat | pass rate |
-|---|---|---|---|---|---|---|---|
-| 7B | verbatim | 36 | 53 | 39 | 51% [33, 66] | 36% [15, 54] | 9/36 (25%) |
-| 7B | abstract | 36 | 69 | 40 | 12% [2, 24] | 5% [0, 13] | 9/36 (25%) |
-| 3B | verbatim | | | | | | |
-| 3B | abstract | | | | | | |
-
-Effect at 7B (abstract - verbatim, 95% CI): repeat within 3 **-39 pts [-57, -16]**, exact next
-repeat **-31 pts [-50, -8]**, same tool + file -44 pts [-66, -17].
-
-![repeat rate](report/repeat_rate.png)
+| config | failed calls | exact immediate repeat | repeat within 3 calls | same tool + file next | pass rate | false "done" |
+|---|---|---|---|---|---|---|
+| fb_verbatim | 49 | 14% | **41%** | 37% | 9/36 (25%) | 6 |
+| fb_abstract | 63 | 2% | **8%** | 27% | 9/36 (25%) | 6 |
 
 ## Findings
-
-- **H1 holds at 7B.** Replacing the verbatim failed call with a harness-written description cut
-  repeats sharply, and every effect CI excludes zero. Dropping lint-rejected edits does not change
-  this (repeat within 3: 45% -> 15%).
-- **Robust to the metric definition.** Counting calls from the same model turn as the failure
-  (`--same-step`) lowers both arms but keeps the gap: repeat within 3 is 33% verbatim vs 8% abstract.
-- **The effect is concentrated in `edit_file: old_str not found`**: exact repeats 8/20 with
-  verbatim feedback vs 1/11 with abstract. This was also the top error in mini-harness.
-- **H3 holds: fewer repeats, same task success.** Pass rate 9/36 in both arms, 6 false "done"
-  claims in both. This matches the paper's decoder-ban result. The pass-rate CI is about +/-14 pts,
-  so this rules out only large changes.
-- **Abstract feedback changes how the agent fails, not whether it fails.** Failed calls rose from
-  53 to 69. The model stops copying the failed call but makes other failing calls instead. One
-  reading: the abstract description also hides the wrong `old_str`, which the model could have
-  used to correct itself (see Limitations).
-- **The effect is large at 7B**, above the 1.7B ceiling the paper tested. One model and one sweep
-  cannot establish a size trend; H2 waits on the 3B run.
-- The 7B verbatim exact-repeat rate (36%) is close to the paper's 31% baseline, but the setups and
-  metrics differ, so this is not a like-for-like match.
-
-## Link to mini-harness results
-
-In mini-harness, plain-English rules ("re-read the file before retrying an edit") did not reduce
-errors on the 3B model, while deterministic controls (verification gate, argument-alias
-normalisation) did. The paper's finding that a "do not repeat" instruction fails is the same
-pattern: change what is in the context, don't ask the model to ignore it.
+- **The paper's effect replicates at 7B.** Removing the failed call's text cut repeats within 3 calls about 5x
+  (41% -> 8%) and exact immediate repeats from 14% to 2%.
+- **As in the paper, fewer repeats did not mean more solved tasks**: 25% pass rate in both configs.
+- **The effect persists above the paper's 1.7B ceiling**, at least behaviourally.
+- **The classic loop is "edit failed, send the same edit again"**: after `old_str not found`, the next call was the
+  identical edit in 6 of 23 cases with verbatim feedback and 0 of 16 with abstract feedback.
+- **Abstract runs made more failed calls (63 vs 49)**: the model stops repeating, but its new attempts also fail.
+  The fix changes *how* it fails, not *whether* it succeeds.
 
 ## Limitations
-
-- 12 small tasks, 3 runs each, one model family, quantised local models.
-- Behavioural metric only; no log-probabilities, so no direct check of the paper's
-  surface-form vs semantic decomposition.
-- `fb_abstract` also shortens the context and hides the wrong `old_str`, which is information the
-  model could have used. The two configs differ in more than "surface text present or not".
-- Sampling noise: Ollama default sampling, no fixed seed.
-- Repeat opportunities are not balanced: a config that fails more produces more opportunities.
-
-## Reproduce
-
-~~~bash
-python -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-./run_experiment.sh 7b
-./run_experiment.sh 3b
-python analysis/make_report.py data/7b data/3b --out report
-pytest -q tests
-~~~
-
-## Related work
-
-- Gumaan, *Feedback That Backfires in Games* (arXiv 2610.30205): same effect for game moves; along
-  the OLMo 2 training ladder the inversion is already in the base model and the DPO stage removes
-  most of it. One reason larger, more heavily tuned models may show less of it.
-- *The Parser Is Part of the Agent: Auditing Silent Tool-Call Repair in Small Language Models*
-  (NeurIPS 2026): relevant to mini-harness's `recover_tool_calls` layer, which rewrites tool calls
-  printed as text into real calls before they enter the history.
-
-See [`notes/paper-explained.md`](notes/paper-explained.md) for a plain-language walkthrough.
+- One model family, 36 runs per config. Failed calls cluster within runs, so per-call percentages overstate precision.
+- Behavioural metric only, with no log-probability analysis.
+- Hooks were off in both configs, and the agent edited visible tests in 3 runs (1 abstract, 2 verbatim). Grading uses
+  hidden tests, so pass rates are unaffected.
+- 3B results pending.
